@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=FrontForti
+GenericName=VPN Client
+Comment=Manage Fortinet VPN connections with OpenFortiVPN
+Exec=/usr/bin/frontforti
+Icon=io.github.frontforti.FrontForti
+Terminal=false
+Categories=Network;Qt;
+Keywords=VPN;OpenFortiVPN;Fortinet;FortiToken;
+StartupNotify=false

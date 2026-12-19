@@ -1,0 +1,8 @@
+#!/usr/bin/python3 -I
+"""FrontForti desktop launcher."""
+import sys
+
+sys.path.insert(0, "/usr/lib")
+from frontforti.__main__ import main
+
+sys.exit(main())

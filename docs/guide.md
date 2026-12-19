@@ -1,0 +1,62 @@
+# FrontForti user guide
+
+[Home](../README.en.md) · [Português](guia.md)
+
+## Manual installation
+
+On Arch Linux, follow the [makepkg instructions](../README.en.md#install-on-arch-linux). On other distributions, install Git, GNU Make, Python 3.10 or later, PySide6 with Qt SVG and Qt DBus, OpenFortiVPN 1.24.1 or later, PPP (`pppd`) and polkit with `pkexec` and a graphical authentication agent. The `pinentry` program is optional.
+
+Use an up-to-date OpenFortiVPN package from your distribution. The baseline indicates compatibility. You can keep a newer version installed.
+
+Review the files before installing the privileged helper. From the project directory, run the following commands.
+
+```sh
+make test
+sudo make VERSION="$(make version)" install
+frontforti
+```
+
+The test opens the window offscreen without connecting to a VPN. Installation places the app, helper and polkit policy under `/usr`. To remove a manual installation, run `sudo make uninstall` from the same directory. Your personal profiles remain in place.
+
+## Profiles and sign-in
+
+<p align="center"><img src="screenshots/profile.png" width="500" alt="Add profile form showing the gateway, port, sign-in method and FortiToken Mobile settings"></p>
+
+Press **Ctrl+N** to add a profile. While disconnected, click the pencil to edit the current profile or the arrow next to its name to switch profiles.
+
+| Connection setting | How to use it |
+| --- | --- |
+| **Gateway**, **Port** and **Realm** | Enter the address and port separately. Fill in the realm only if your IT team provides one. |
+| **Username and password** | Enter your VPN password when connecting. The separate polkit prompt authorizes network changes on Linux. |
+| **FortiToken Mobile** | Select **Push when available** for a notification or **Use one-time code** to enter a code from the app. Availability depends on the gateway. |
+| **Browser sign-in (SAML)** | Finish signing in through your default browser. The local callback port defaults to 8020. |
+| **Client certificate or smart card** | In **Security**, choose the certificate and PEM key or enter a supported PKCS#11 identifier. |
+| **Administrator configuration** | Enter just the name of the file managed by IT in `/etc/openfortivpn/`. Review the destination and warnings before continuing. |
+
+## Certificates
+
+If verification fails, open **Review certificate**. The dialog shows the profile, gateway and rejected certificate fingerprint when OpenFortiVPN provides it.
+
+<p align="center"><img src="screenshots/certificate.png" width="465" alt="SHA-256 fingerprint review with the trust button disabled until confirmation"></p>
+
+1. Ask IT for the SHA-256 fingerprint over an independent channel. Check the gateway and all 64 digits. You can paste the value from IT into the comparison field.
+2. If the values differ or you are unsure, click **Cancel**. If IT confirms the certificate and approves the exception, tick the verification box, click **Trust for this profile** and reconnect.
+3. The exception accepts that certificate even if its name, issuer or dates fail validation. To revoke it, open **Edit profile → Security → Trusted SHA-256 → Manage**, remove the entry and save the profile. Adding a new fingerprint keeps the previous entries.
+
+## Troubleshooting
+
+**The VPN is connected, but an internal site won't open.** Press **Ctrl+L** to open **Connection activity** and check for DNS or routing warnings. Under **Edit profile → Network**, review **Set VPN routes** and **Apply VPN DNS servers** with IT. Save and reconnect after a change. **Connected** confirms that the tunnel opened. Access to a service also depends on routes, DNS and server permissions.
+
+**The authorization prompt is missing.** Check your desktop polkit agent. Press **Ctrl+L** to see if the helper is installed. The command `make run` opens the local interface. A VPN connection uses the system helper.
+
+**The window disappeared.** On KDE Plasma, GNOME, Cinnamon or COSMIC, use the tray if available. Without a tray, launch FrontForti again from the app menu to restore the window via D-Bus. If your session also lacks that feature, the window stays minimized.
+
+## Privacy
+
+Profiles live in `~/.config/frontforti/profiles.json` or `$XDG_CONFIG_HOME/frontforti/profiles.json`. Permissions are `0700` for the directory and `0600` for the file. A personal profile can contain a username, host and local paths. The app requests passwords, one-time codes and cookies during sign-in.
+
+Importing drops secrets and asks you to select keys, certificates and trust exceptions again. Review exported files before sharing them. Quitting clears the activity window. Sending filtered events to syslog is a separate option.
+
+## Versioning
+
+Run `make version` in a full clone. The suffix comes from `git rev-list --count HEAD`, including merge commits. The baseline is in `frontforti/__init__.py`. Before tagging a release, keep `ARCHIVE_REVISION` equal to the expected commit count at the tag so source copies without `.git` produce the same package. Use the exact version as the tag, without a prefix.
