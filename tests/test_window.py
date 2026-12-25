@@ -210,6 +210,40 @@ class WindowTests(unittest.TestCase):
         self.wait(lambda: not self.s.active)
         self.assertEqual(self.s.state, "idle")
 
+    def test_profile_removed_during_authorization(self):
+        self.launch()
+        self.settings.path.unlink()
+        with patch("frontforti.storage.request_bytes") as request:
+            self.wait(lambda: not self.s.active)
+            request.assert_not_called()
+        self.assertEqual(self.s.state, "profile-changed")
+        self.assertIsNone(self.w.secret)
+
+    def test_rejected_client_setting_stops_before_password(self):
+        self.launch(host="invalid-config.example", username="test")
+        self.wait(lambda: not self.s.active)
+        self.assertEqual(self.s.state, "configuration")
+        self.assertNotIn("password", [key for key, _ in self.w.events])
+
+    def test_trust_revoked_during_password_prompt(self):
+        self.launch(**BASE, **{"trusted-cert": "a" * 64})
+        self.wait(lambda: self.s.pending == "password")
+        fresh = self.settings.load()
+        del fresh.current["trusted-cert"]
+        fresh.save()
+        with patch.object(self.s.proc, "write") as send:
+            self.answer("password", "fixture-secret")
+            send.assert_not_called()
+        self.wait(lambda: not self.s.active)
+        self.assertEqual(self.s.state, "profile-changed")
+        self.assertNotIn("trusted-cert", self.settings.load().current)
+
+    def test_temporary_profile_uses_reviewed_snapshot(self):
+        self.w.connect_profile(config.validate(BASE), once=True)
+        self.answer("password", "fixture-secret")
+        self.wait(lambda: self.s.connected)
+        self.assertFalse(self.settings.path.exists())
+
     def test_close_control_pipe_on_crash(self):
         self.launch()
         self.answer("password", "fixture-secret")

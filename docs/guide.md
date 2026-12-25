@@ -82,6 +82,22 @@ Exports store desktop options in `# frontforti` comments. To use a cookie profil
 
 Importing drops secrets and asks you to select keys, certificates and trust exceptions again. Review exported files before sharing them. Quitting clears the activity window. Sending filtered events to syslog is a separate option.
 
+## Compatibility
+
+The [option check](../tests/test_compatibility.py) targets the Linux build of OpenFortiVPN 1.24.2 with pppd and resolvconf. Its 41 advertised long options are handled as follows.
+
+| Options | How to use them |
+| --- | --- |
+| 23 connection, network, TLS and PPP settings | Use the profile editor. FrontForti passes the network interface separately with `--ifname`. |
+| 3 shortcuts for disabling routes and DNS | Clear **Set VPN routes**, **Apply VPN DNS servers** or **Let pppd request peer DNS**. |
+| 5 credential options | Passwords, codes, key passphrases and cookies travel over private channels. Both cookie options use the client's standard input. |
+| 5 desktop functions | Configuration, help, version, pinentry and syslog have their own controls. Detailed output stays filtered even in **Trace** mode. |
+| 5 administrator options | `pppd-call`, `pppd-plugin`, `pppd-log`, `insecure-ssl` and `seclevel-1` require an administrator-controlled file and review of any risks. |
+
+Import regular files owned by you or root without group or other write access. If your saved profile changes during authorization or while you enter a password, the attempt stops. Reopen the app and review the profile before trying again.
+
+To repeat the check, run `make test-client` with the reference version. It checks the option list and parses two configurations with the gateway omitted. Run `make test-commands` for private D-Bus integration and `make test-stage` for the helper in Bubblewrap. Set `CLIENT=/path/to/openfortivpn` for `test-client` and `test-loopback` to choose another binary. The simulation stops before PPP. Verify the tunnel, routes, DNS and authentication device in your environment.
+
 ## Versioning
 
 Run `make version` in a full clone. The suffix comes from `git rev-list --count HEAD`, including merge commits. The baseline is in `frontforti/__init__.py`. Before tagging a release, keep `ARCHIVE_REVISION` equal to the expected commit count at the tag so source copies without `.git` produce the same package. Use the exact version as the tag, without a prefix.

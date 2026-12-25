@@ -5,7 +5,7 @@ SHARE = $(ROOT)/share
 MODULES = __main__.py commands.py config.py diagnostics.py linux_security.py design.py dialogs.py session.py storage.py window.py
 VERSION ?= $(shell python3 -IB frontforti/__init__.py)
 
-.PHONY: test test-loopback test-commands run version install uninstall
+.PHONY: test test-loopback test-commands test-client test-stage run version install uninstall
 test: export QT_QPA_PLATFORM := offscreen
 test: export DBUS_SESSION_BUS_ADDRESS := disabled:
 test:
@@ -18,6 +18,12 @@ test-commands:
 	python3 -B -m tests.check_commands
 
 CLIENT ?= /usr/bin/openfortivpn
+test-client:
+	python3 -B -m tests.test_compatibility "$(CLIENT)"
+
+test-stage:
+	tests/check-stage.sh
+
 test-loopback:
 	tests/check-loopback.sh "$(CLIENT)"
 

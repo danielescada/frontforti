@@ -51,7 +51,7 @@ class Window(QWidget):
         super().__init__()
         self.settings = settings
         self.can_relaunch = can_relaunch
-        self.session = session or Session(self)
+        self.session = session or Session(self, profile_valid=self.profile_valid)
         self.quitting = False
         self.url = None
         self.secret = None
@@ -447,6 +447,15 @@ class Window(QWidget):
             self.connect_profile(profile)
         else:
             self.editor()
+
+    def profile_valid(self, profile):
+        if self.temporary is not None:
+            return profile == self.temporary
+        try:
+            saved = self.settings.load()
+        except (OSError, ValueError, RecursionError):
+            return False
+        return saved.selected == self.attempt_index and saved.current == profile
 
     def connect_profile(self, profile, *, once=False):
         username = None

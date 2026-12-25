@@ -651,7 +651,8 @@ class SecretDialog(QDialog):
 
     def accept(self):
         if not self.session.answer(self.edit.text()):
-            self.error.show()
+            if self.session.pending:
+                self.error.show()
             return
         self.edit.clear()
         super().accept()

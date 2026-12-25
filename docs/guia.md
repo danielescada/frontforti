@@ -82,6 +82,22 @@ Arquivos exportados guardam opções exclusivas da interface em comentários `# 
 
 A importação descarta segredos e exige que você escolha novamente chaves, certificados e exceções de confiança. Confira o conteúdo antes de compartilhar uma exportação. O histórico da janela é limpo ao sair. A opção de envio de eventos filtrados ao syslog é independente.
 
+## Compatibilidade
+
+A [verificação de opções](../tests/test_compatibility.py) usa como referência o OpenFortiVPN 1.24.2 para Linux com pppd e resolvconf. As 41 opções longas anunciadas nessa compilação têm os seguintes tratamentos.
+
+| Opções | Como usar |
+| --- | --- |
+| 23 de conexão, rede, TLS e PPP | Configure no editor de perfil. O FrontForti repassa a interface de rede separadamente com `--ifname`. |
+| 3 atalhos para desativar rotas e DNS | Desmarque **Set VPN routes**, **Apply VPN DNS servers** ou **Let pppd request peer DNS**. |
+| 5 de credenciais | Senha, código, senha da chave e cookie passam por canais privados. As duas opções de cookie usam a entrada padrão do cliente. |
+| 5 da interface | Configuração, ajuda, versão, pinentry e syslog têm controles próprios. A saída detalhada é filtrada mesmo em **Trace**. |
+| 5 administrativas | `pppd-call`, `pppd-plugin`, `pppd-log`, `insecure-ssl` e `seclevel-1` exigem um arquivo controlado pelo administrador e confirmação dos riscos. |
+
+Importe arquivos regulares do seu usuário ou do administrador, sem permissão de escrita para o grupo ou outros usuários. Se o perfil salvo mudar durante a autorização ou enquanto você digita a senha, a tentativa é interrompida. Reabra o aplicativo e confira o perfil antes de tentar novamente.
+
+Para reproduzir a conferência, execute `make test-client` com a versão de referência. Ela verifica a lista de opções e a leitura de duas configurações sem destino. Use `make test-commands` para testar o D-Bus em uma sessão privada e `make test-stage` para testar o auxiliar com Bubblewrap. Em `test-client` e `test-loopback`, use `CLIENT=/caminho/para/openfortivpn` para selecionar outro binário. A simulação termina antes do PPP. Valide o túnel, as rotas, o DNS e o dispositivo de autenticação no seu ambiente.
+
 ## Versionamento
 
 Use `make version` em um clone completo. O sufixo vem de `git rev-list --count HEAD`, incluindo commits de merge. A versão base fica em `frontforti/__init__.py`. Antes de marcar uma versão, mantenha `ARCHIVE_REVISION` igual à contagem prevista para o commit da tag, para que a cópia sem `.git` produza o mesmo pacote. A tag usa a versão exata, sem prefixo.

@@ -4,7 +4,7 @@ from pathlib import Path
 import subprocess
 
 OPENFORTIVPN_BASE = "1.24.2"
-ARCHIVE_REVISION = 6  # Update for tagged source archives without Git history.
+ARCHIVE_REVISION = 7  # Update for tagged source archives without Git history.
 
 
 def source_version():

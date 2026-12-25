@@ -422,6 +422,14 @@ class Output:
             if message.startswith("Delaying OTP"):
                 return "delay"
         if line.startswith(("WARN:", "ERROR:")):
+            # Parsing can continue after a rejected setting. Check these
+            # messages before matching words like "pppd" or "resolvconf".
+            message = line.partition(":")[2].lstrip()
+            if message.startswith(("Ignoring option ", "Ignoring pppd option ")):
+                return "unsupported"
+            if ("configuration file" in message or message.startswith(
+                    ("Bad SAML listen port", "Could not add certificate digest to whitelist."))):
+                return "configuration"
             for fragment, code in (
                 ("Gateway replied to authentication with an unsupported challenge", "challenge"),
                 ("Authentication failed", "denied"),
@@ -449,8 +457,6 @@ class Output:
                 ("SSL_", "tls"),
                 ("PKCS11", "tls"),
                 ("pppd", "ppp"),
-                ("Ignoring option", "unsupported"),
-                ("configuration file", "configuration"),
                 ("Bad ", "configuration"),
             ):
                 if fragment in line:
@@ -589,9 +595,10 @@ def supervise(proc, options, control, emit, stopping, early_code):
                                 continue
                             pending = event
                         emit(event)
-                        # Do not let persistent mode retry a certificate failure
-                        # or keep submitting credentials after an explicit denial.
-                        if (event.startswith("fingerprint ") or event in ("denied", "challenge", "unsupported")
+                        # Never proceed with partial settings or let persistent
+                        # mode retry a certificate failure or explicit denial.
+                        if (event.startswith("fingerprint ")
+                                or event in ("denied", "challenge", "unsupported", "configuration")
                                 or (event == "untrusted" and not parser.awaiting_digest)):
                             return
 

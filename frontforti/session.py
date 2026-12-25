@@ -55,6 +55,7 @@ MESSAGES = {
     "helper": "Install FrontForti’s system helper before connecting. See the setup guide.",
     "mismatch": "The installed helper and app versions differ. Update both and reopen FrontForti.",
     "ca-changed": "The CA bundle needs approval. Review its digest in Edit profile and save again.",
+    "profile-changed": "The saved profile changed or is unreadable. Reopen FrontForti to review it.",
     "missing": "Install OpenFortiVPN and pppd before connecting.",
     "invalid": "The helper rejected this configuration. Check the profile and file permissions.",
     "files": "Could not read the certificate or key. Check the files on the Security tab.",
@@ -147,8 +148,9 @@ class Session(QObject):
     browser = Signal(QUrl)
     managed_review = Signal(list)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, *, profile_valid=None):
         super().__init__(parent)
+        self.profile_valid = profile_valid
         self.proc = QProcess(self)
         self.proc.setStandardErrorFile(QProcess.nullDevice())
         self.proc.readyReadStandardOutput.connect(self.receive)
@@ -199,6 +201,14 @@ class Session(QObject):
             self.active = False
             self.update("startfailed")
 
+    def check_profile(self):
+        # Authorization and a credential prompt can each stay open for minutes.
+        # Recheck the saved trust decisions at the point of use.
+        if self.profile_valid is None or self.profile_valid(self.profile):
+            return True
+        self.stop("profile-changed")
+        return False
+
     def receive(self):
         while self.proc.canReadLine():
             line = bytes(self.proc.readLine()).decode(errors="replace").rstrip("\n")
@@ -235,6 +245,8 @@ class Session(QObject):
                     self.certificate = config.Certificate.parse(value, self.request)
                 continue
             if event not in MESSAGES:
+                continue
+            if event in (*PROMPTS, "ready", "browser") and not self.check_profile():
                 continue
             if event == "ready" and not self.ready:
                 self.ready = True
@@ -316,6 +328,8 @@ class Session(QObject):
         if ((not value and self.pending != "password")
                 or not config.single_line(value, config.SECRET_LIMITS[self.pending])):
             return False
+        if not self.check_profile():
+            return False
         self.proc.write(value.encode() + b"\n")
         self.pending = ""
         self.update("submitting")
@@ -376,6 +390,8 @@ class Session(QObject):
             return
         if not approved:
             self.stop()
+            return
+        if not self.check_profile():
             return
         self.proc.write(b"continue\n")
         self.update("ready")

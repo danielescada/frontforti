@@ -45,6 +45,6 @@ Se aparecer **Review certificate**, confirme a impressão digital SHA-256 comple
 
 ## Versão e licença
 
-A versão segue `OpenFortiVPN-commits`. A primeira versão, **1.24.1-1**, usa o [OpenFortiVPN 1.24.1](https://github.com/adrienverge/openfortivpn/tree/v1.24.1) como base e corresponde ao primeiro commit do FrontForti. Consulte a versão instalada com `frontforti --version`.
+A versão segue `OpenFortiVPN-commits`. **1.24.2-7** usa o [OpenFortiVPN 1.24.2](https://github.com/adrienverge/openfortivpn/tree/v1.24.2) como base e corresponde ao sétimo commit do FrontForti. Veja a [cobertura e os limites de segurança](docs/guia.md#compatibilidade). Consulte a versão instalada com `frontforti --version`.
 
 Projeto independente sob a [licença MIT](LICENSE). O OpenFortiVPN é instalado separadamente e mantém sua própria licença.

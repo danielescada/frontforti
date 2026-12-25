@@ -21,7 +21,9 @@ class CertificateChanged(ValueError):
 
 
 def read_regular(path, limit=config.MAX_FILE):
-    with linux_security.regular(path) as (stream, _):
+    # A configuration can also come from a D-Bus request. Only import a
+    # regular file controlled by the signed-in user or the administrator.
+    with linux_security.regular(path, owners={0, os.getuid()}) as (stream, _):
         return linux_security.read_limited(stream, limit)
 
 

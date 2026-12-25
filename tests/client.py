@@ -22,6 +22,8 @@ with open(args[args.index("-c") + 1]) as f:
     cfg = dict(line.strip().split(" = ", 1) for line in f)
 assert "password" not in cfg and "otp" not in cfg
 host = cfg["host"]
+if host == "invalid-config.example":
+    print("WARN:   Bad min-tls in configuration file: invalid.", flush=True)
 if "--cookie-on-stdin" in args:
     assert os.read(0, 4096) == b"fixture-cookie"
 elif "saml-login" in cfg:

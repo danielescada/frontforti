@@ -67,3 +67,6 @@ class DiagnosticsTests(unittest.TestCase):
                          "challenge")
         self.assertEqual(parser.line("ERROR: Authentication failed"), "denied")
         self.assertEqual(parser.line("WARN: Ignoring option X in the configuration file."), "unsupported")
+        self.assertEqual(parser.line("WARN: Ignoring pppd option X in the config file."), "unsupported")
+        for item in ("pppd-use-peerdns", "use-resolvconf", "trusted-cert", "min-tls"):
+            self.assertEqual(parser.line(f"WARN: Bad {item} in configuration file: invalid."), "configuration")

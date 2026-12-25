@@ -74,6 +74,10 @@ class Commands(unittest.TestCase):
             self.assertIn("One-time", self.w.detail.text())
 
     def test_unsafe_files(self):
+        shared = self.root / "shared.conf"
+        shared.write_text("host = vpn.test\n")
+        shared.chmod(0o666)
+        self.assertEqual(self.control.Command("config", str(shared)), "invalid")
         for path in (self.root / "pipe", self.root / "symlink", self.root / "missing"):
             if path.name == "pipe":
                 os.mkfifo(path)

@@ -2,16 +2,23 @@
 # Check the installed helper's shebang, imports, broker and private pipes.
 # Only the read-only runtime, staged code and a scripted client are mounted.
 set -eu
-make DESTDIR="$PWD/build/stage" install >/dev/null
-python3 -B - <<'PY'
+python3 -B - "$@" <<'PY'
 import os
 from pathlib import Path
 import select
 import subprocess
+import sys
 import sysconfig
 import tempfile
 from frontforti.storage import request_bytes
 from frontforti import bridge, config  # load the same runtime libraries as the helper
+
+if len(sys.argv) == 2:
+    stage = Path(sys.argv[1]).resolve(strict=True)
+else:
+    temp = tempfile.TemporaryDirectory()
+    stage = Path(temp.name)
+    subprocess.run(["make", f"DESTDIR={stage}", "install"], stdout=subprocess.DEVNULL, check=True)
 
 stdlib = sysconfig.get_path("stdlib")
 libraries = []
@@ -27,7 +34,7 @@ cmd = [
     "--ro-bind", stdlib, stdlib, *libraries,
     "--ro-bind", str(Path("/usr/bin/python3").resolve()), "/usr/bin/python3",
     "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--clearenv",
-    "--ro-bind", os.path.abspath("build/stage/usr/lib/frontforti"), "/usr/lib/frontforti",
+    "--ro-bind", str(stage / "usr/lib/frontforti"), "/usr/lib/frontforti",
     "--ro-bind", os.path.abspath("tests/client.py"), "/usr/bin/openfortivpn",
     "/usr/lib/frontforti/bridge.py",
 ]

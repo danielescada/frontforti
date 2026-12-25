@@ -45,6 +45,6 @@ If you see **Review certificate**, verify the entire SHA-256 fingerprint with IT
 
 ## Version and license
 
-The version follows `OpenFortiVPN-commits`. The first release, **1.24.1-1**, uses [OpenFortiVPN 1.24.1](https://github.com/adrienverge/openfortivpn/tree/v1.24.1) as its baseline and corresponds to the first FrontForti commit. Run `frontforti --version` to check your installed version.
+The version follows `OpenFortiVPN-commits`. **1.24.2-7** uses [OpenFortiVPN 1.24.2](https://github.com/adrienverge/openfortivpn/tree/v1.24.2) as its baseline and corresponds to the seventh FrontForti commit. See [coverage and security limits](docs/guide.md#compatibility). Run `frontforti --version` to check your installed version.
 
 FrontForti is an independent project under the [MIT license](LICENSE). OpenFortiVPN is installed separately and retains its own license.
