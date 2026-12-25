@@ -55,6 +55,8 @@ If verification fails, open **Review certificate**. The dialog shows the profile
 
 Profiles live in `~/.config/frontforti/profiles.json` or `$XDG_CONFIG_HOME/frontforti/profiles.json`. Permissions are `0700` for the directory and `0600` for the file. A personal profile can contain a username, host and local paths. The app requests passwords, one-time codes and cookies during sign-in.
 
+Exports store desktop options in `# frontforti` comments. To use a cookie profile with the native client, pass `--cookie-on-stdin` on the command line. **Review omitted settings** lets you selectively restore the proxy, interface, pinentry and filtered syslog.
+
 Importing drops secrets and asks you to select keys, certificates and trust exceptions again. Review exported files before sharing them. Quitting clears the activity window. Sending filtered events to syslog is a separate option.
 
 ## Versioning

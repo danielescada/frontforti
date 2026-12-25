@@ -505,10 +505,10 @@ class Window(QWidget):
             self.session.update("idle")
         menu.deleteLater()
 
-    def editor(self, *, editing=False, initial=None, note=""):
+    def editor(self, *, editing=False, initial=None, note="", review=None):
         if self.session.active:
             return
-        dialog = ProfileDialog(self, self.settings.current if editing else initial, editing, note)
+        dialog = ProfileDialog(self, self.settings.current if editing else initial, editing, note, review)
         result = dialog.exec()
         dialog.deleteLater()
         if not result:
@@ -530,22 +530,17 @@ class Window(QWidget):
         if not path:
             return
         try:
-            profile, skipped = config.import_config(storage.read_regular(path, 65536).decode())
+            profile, skipped, review = config.review_import(storage.read_regular(path, 65536).decode())
         except (OSError, UnicodeError):
             QMessageBox.warning(self, "Import failed", "Select a readable UTF-8 configuration file.")
             return
         except ValueError as e:
             QMessageBox.warning(self, "Import failed", str(e))
             return
-        # A downloaded configuration must not select a local key, smart card,
-        # CA bundle or gateway exception on behalf of the user.
-        for key in (*config.FILES, "trusted-cert", "pinentry", "proxy", "ifname"):
-            if profile.pop(key, None):
-                skipped.add(key)
-        note = "Verify the gateway and network settings. Re-select any local credentials and trust settings."
+        note = "Verify the gateway and network settings before saving."
         if skipped:
             note += " Omitted settings include " + ", ".join(sorted(skipped)) + "."
-        self.editor(initial=profile, note=note)
+        self.editor(initial=profile, note=note, review=review)
 
     def export_profile(self):
         self.save_export(config.native_config(self.settings.current), "vpn.conf")

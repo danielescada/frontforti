@@ -14,6 +14,32 @@ DIGEST = "ab" * 32
 
 
 class ConfigTests(unittest.TestCase):
+    def test_exported_cookie_uses_cli_not_ignored_directive(self):
+        p = config.validate({"name": "Guest VPN", "auth": "cookie", "host": "vpn.test"})
+        data = config.native_config(p)
+        self.assertIn("--cookie-on-stdin", data)
+        self.assertNotIn("cookie-on-stdin", dict(config.parse_lines(data)))
+        self.assertEqual((p, set()), config.import_config(data))
+        with ExitStack() as stack:
+            args, _, _, _ = bridge.prepare(json.loads(storage.request_bytes(p)), stack, "client")
+            self.assertIn("--cookie-on-stdin", args)
+            self.assertNotIn("# frontforti", Path(args[-1]).read_text())
+
+    def test_prompted_user_and_certificate_round_trip(self):
+        for method in ("password", "identity", "cert", "saml"):
+            p = config.validate({"host": "vpn.test", "auth": method, "name": "São Paulo",
+                                 "user-cert": "pkcs11:token=demo", "use-syslog": "1"})
+            data = config.native_config(p)
+            self.assertEqual(config.import_config("\ufeff" + data)[0], p)
+            self.assertNotIn("use-syslog", dict(config.parse_lines(data)))
+
+    def test_import_rejects_conflicting_metadata(self):
+        for extra in ("# frontforti auth = system", "# frontforti auth = cookie\nsaml-login = 8020",
+                      "cookie-on-stdin = 1\nsaml-login = 8020", "username = example\0test",
+                      "# frontforti use-syslog = 1\nuse-syslog = 0"):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                config.import_config("host = vpn.test\n" + extra)
+
     def test_admin_export_never_becomes_a_personal_profile(self):
         p = config.validate(PROFILE)
         draft = config.administrator_draft(p, "office", "/usr/lib/pppd/2.5.5/policy.so", "test")

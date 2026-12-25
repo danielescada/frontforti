@@ -55,6 +55,8 @@ Se a validação falhar, abra **Review certificate**. A tela mostra o perfil, o 
 
 Os perfis ficam em `~/.config/frontforti/profiles.json` ou em `$XDG_CONFIG_HOME/frontforti/profiles.json`. As permissões são `0700` na pasta e `0600` no arquivo. O perfil pessoal pode incluir usuário, endereço e caminhos locais. Senhas, códigos temporários e cookies são solicitados durante a conexão.
 
+Arquivos exportados guardam opções exclusivas da interface em comentários `# frontforti`. Para usar um perfil de cookie com o cliente nativo, passe `--cookie-on-stdin` na linha de comando. **Review omitted settings** permite restaurar separadamente proxy, interface, pinentry e syslog filtrado.
+
 A importação descarta segredos e exige que você escolha novamente chaves, certificados e exceções de confiança. Confira o conteúdo antes de compartilhar uma exportação. O histórico da janela é limpo ao sair. A opção de envio de eventos filtrados ao syslog é independente.
 
 ## Versionamento

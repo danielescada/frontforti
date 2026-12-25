@@ -40,6 +40,8 @@ CHOICES = {"auth": tuple(AUTH), "min-tls": ("1.2", "1.3"),
            "verbosity": ("normal", "quiet", "detailed")}
 LOCAL = {"name", "auth", "proxy", "ifname", "pinentry", "system", "verbosity", "ca-sha256"}
 SECRETS = {"password", "otp", "pem-passphrase", "cookie"}
+DESKTOP_FIELDS = ("name", "auth", "ifname", "proxy", "pinentry", "verbosity", "use-syslog")
+REVIEW_FIELDS = (*FILES, "trusted-cert", "pinentry", "proxy", "ifname", "use-syslog")
 SECRET_LIMITS = {"password": 255, "otp": 63, "pem": 31, "pin": 63, "cookie": 4084}
 SYSTEM_ONLY = {"pppd-log", "pppd-call", "pppd-plugin", "insecure-ssl", "seclevel-1"}
 MAX_FILE = 2 * 1024 * 1024
@@ -232,23 +234,29 @@ def native_config(profile, *, runtime=False, file_descriptors=None):
     lines = []
     if not runtime:
         # Round-trip non-native options as comments, never as root directives.
-        for key in ("ifname", "proxy", "pinentry", "verbosity"):
+        for key in DESKTOP_FIELDS:
             if key in p:
                 lines.append(f"# frontforti {key} = {p[key]}")
+        if p["auth"] == "cookie":
+            lines.append("# OpenFortiVPN requires --cookie-on-stdin on the command line.")
+        elif p["auth"] in ("password", "identity") and not p.get("username"):
+            lines.append("# Add --username on the OpenFortiVPN command line.")
+        if "ifname" in p:
+            lines.append("# Pass --ifname separately when using OpenFortiVPN.")
+        if "proxy" in p:
+            lines.append("# Configure https_proxy separately when using OpenFortiVPN.")
     for key, value in p.items():
         if key not in LOCAL:
             if runtime and key in FILES and value.startswith("/"):
                 if file_descriptors is None or type(file_descriptors.get(key)) is not int:
                     raise ValueError("Missing certificate snapshot.")
                 value = f"/proc/self/fd/{file_descriptors[key]}"
-            if runtime and key == "use-syslog":
+            if key == "use-syslog":
                 continue
             if key == "cipher-list":
                 value = value.removesuffix(":!aNULL:!eNULL:!EXPORT") + ":!aNULL:!eNULL:!EXPORT"
             values = value.split(",") if key == "trusted-cert" else [value]
             lines.extend(f"{key} = {v}" for v in values)
-    if p["auth"] == "cookie" and not runtime:
-        lines.append("cookie-on-stdin = 1")
     if p["auth"] == "identity":
         lines.append("password =")
     if runtime:
@@ -305,22 +313,35 @@ def parse_lines(text):
         yield key, val.strip()
 
 
+def desktop_fields(text):
+    """Read only known, non-secret metadata. Native clients ignore these comments."""
+    fields = {}
+    for line in text.split("\n"):
+        match = re.fullmatch(r"# frontforti ([a-z-]+) = (.+)", line.strip())
+        if match and match[1] in DESKTOP_FIELDS:
+            if match[1] in fields:
+                raise ValueError("Duplicate desktop setting.")
+            fields[match[1]] = match[2]
+    return fields
+
+
 def import_config(text):
     """Drop secrets immediately, never offer to save imported credentials."""
-    p, skipped = {}, set()
-    for line in text.split("\n"):
-        match = re.fullmatch(r"# frontforti (ifname|proxy|pinentry|verbosity) = (.+)", line.strip())
-        if match:
-            if match[1] in p:
-                raise ValueError("Duplicate desktop setting.")
-            p[match[1]] = match[2]
+    text = text.removeprefix("\ufeff")
+    if "\0" in text:
+        raise ValueError("Choose a text configuration without null bytes.")
+    p, skipped = desktop_fields(text), set()
+    method = p.pop("auth", "")
+    if method and method not in AUTH.keys() - {"system"}:
+        raise ValueError("Invalid sign-in method in this file.")
     empty_password = False
+    cookie = False
     for key, val in parse_lines(text):
         if key == "password":
             empty_password = not val
         if key in SECRETS or key == "cookie-on-stdin":
             if (key == "cookie-on-stdin" and val.lower() in ("1", "true")) or (key == "cookie" and val):
-                p["auth"] = "cookie"
+                cookie = True
             skipped.add(key)
             continue
         if key in ("insecure-ssl", "seclevel-1") and val.lower() in ("0", "false"):
@@ -335,20 +356,34 @@ def import_config(text):
             val = val.removesuffix(":!aNULL:!eNULL:!EXPORT")
         if key in BOOLEANS:
             val = {"true": "1", "false": "0"}.get(val.lower(), val)
+        if key in DESKTOP_FIELDS and key in p:
+            raise ValueError("Conflicting desktop settings.")
         if key == "pinentry":
-            if "pinentry" in p:
-                raise ValueError("Duplicate pinentry setting.")
             val = val.removeprefix("/usr/bin/")
             if val not in CHOICES[key]:
                 skipped.add(key)
                 continue
         p[key] = val
+    if cookie and "saml-login" in p:
+        raise ValueError("Choose one sign-in method for this file.")
     if "saml-login" in p:
         p["auth"] = "saml"
-    if not p.get("username") and "user-cert" in p:
-        p.setdefault("auth", "cert")
-    if empty_password and p.get("username"):
-        p.setdefault("auth", "identity")
-    if p.get("auth") in ("cookie", "saml"):
+    elif cookie or method == "cookie":
+        p["auth"] = "cookie"
+    elif empty_password:
+        p["auth"] = "identity"
+    elif not p.get("username") and "user-cert" in p and method != "password":
+        p["auth"] = "cert"
+    else:
+        p["auth"] = "password"
+    if method and p["auth"] != method:
+        raise ValueError("The sign-in method conflicts with the configuration.")
+    if p["auth"] in ("cookie", "saml"):
         p.pop("username", None)
     return validate(p), skipped
+
+
+def review_import(text):
+    profile, skipped = import_config(text)
+    review = {key: profile.pop(key) for key in REVIEW_FIELDS if key in profile}
+    return profile, skipped, review

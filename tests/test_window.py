@@ -9,7 +9,7 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QLineEdit, QMessageBox, QSystemTrayIcon
+from PySide6.QtWidgets import QApplication, QCheckBox, QLineEdit, QMessageBox, QSystemTrayIcon
 
 from frontforti import config, storage
 from frontforti.design import init_style
@@ -82,6 +82,28 @@ class WindowTests(unittest.TestCase):
         self.assertEqual(self.settings.load().current["host"], "vpn.test")
         self.assertEqual(self.w.palette().window().color().name(), "#000000")
         self.assertTrue(self.w.card.isVisible())
+
+    def test_import_requires_individual_choices(self):
+        p, skipped, review = config.review_import(
+            "host = vpn.test\npassword = hidden\n# frontforti proxy = environment\n"
+            "# frontforti ifname = eth0\ntrusted-cert = " + "a" * 64)
+        self.assertEqual(skipped, {"password"})
+        self.assertNotIn("hidden", repr(review))
+        dialog = ProfileDialog(self.w, p, review=review)
+        dialog.show()
+        def select_interface():
+            review = APP.activeModalWidget()
+            for box in review.findChildren(QCheckBox):
+                if box.text() == "Network interface":
+                    box.click()
+            review.accept()
+        QTimer.singleShot(0, select_interface)
+        dialog.review_import()
+        values = dialog.collect()
+        self.assertEqual(values["ifname"], "eth0")
+        self.assertNotIn("proxy", values)
+        self.assertNotIn("trusted-cert", values)
+        dialog.reject()
 
     def test_auth_options(self):
         dialog = ProfileDialog(self.w, BASE)

@@ -222,7 +222,7 @@ class ExceptionsDialog(QDialog):
 class ProfileDialog(QDialog):
     REMOVE = 2
 
-    def __init__(self, parent, profile=None, editing=False, note=""):
+    def __init__(self, parent, profile=None, editing=False, note="", review=None):
         super().__init__(parent)
         self.setWindowTitle("Edit profile" if editing else "Add profile")
         self.setMinimumWidth(485)
@@ -240,6 +240,11 @@ class ProfileDialog(QDialog):
         self.page("Connection")
         if note:
             self.hint(note)
+        if review:
+            self.review = review
+            inspect = button("Review omitted settings…", "flat")
+            inspect.clicked.connect(self.review_import)
+            self.form.addRow(inspect)
         self.field("name", "Profile name", "Optional")
         self.choice("auth", "Sign-in method", config.AUTH)
         self.field("system", "File name", "config")
@@ -362,6 +367,43 @@ class ProfileDialog(QDialog):
             pick.clicked.connect(lambda: self.choose_file(title, edit))
             row.addWidget(pick)
         self.add(key, title, edit, row)
+
+    def review_import(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Omitted settings")
+        dialog.resize(500, 340)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(label("Re-select local credentials and verify fingerprints independently "
+                               "on the Security tab. Only restore options you recognize.", "hint", True))
+        preview = QPlainTextEdit()
+        preview.setReadOnly(True)
+        preview.setPlainText("\n".join(f"{k} = {v}" for k, v in self.review.items()))
+        layout.addWidget(preview)
+        choices = {}
+        for key, title in (("proxy", "HTTP proxy"), ("ifname", "Network interface"),
+                           ("pinentry", "Secret entry"), ("use-syslog", "Filtered syslog")):
+            if key in self.review:
+                choices[key] = QCheckBox(title)
+                layout.addWidget(choices[key])
+        done = button("Apply selected" if choices else "Close", "primary")
+        done.clicked.connect(dialog.accept)
+        layout.addWidget(done)
+        if dialog.exec():
+            for key, choice in choices.items():
+                if not choice.isChecked():
+                    continue
+                value = self.review[key]
+                field = self.fields[key]
+                if key == "proxy":
+                    self.desktop_proxy.setChecked(value == "environment")
+                    field.setText("" if value == "environment" else value)
+                elif key == "pinentry":
+                    field.setCurrentIndex(field.findData(value))
+                elif key == "use-syslog":
+                    field.setChecked(value == "1")
+                else:
+                    field.setText(value)
+        dialog.deleteLater()
 
     def manage_exceptions(self):
         edit = self.fields["trusted-cert"]

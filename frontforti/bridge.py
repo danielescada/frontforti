@@ -117,8 +117,18 @@ def managed(name):
             data = linux_security.read_limited(stream, 65536)
     if b"\0" in data or info.st_nlink != 1:
         raise ValueError()
-    fields = list(config.parse_lines(data.decode()))
+    text = data.decode()
+    fields = list(config.parse_lines(text))
     options = dict(fields)
+    metadata = config.desktop_fields(text)
+    if metadata.get("auth") == "cookie":
+        if "saml-login" in options or "cookie-on-stdin" in options:
+            raise ValueError()
+        options["cookie-on-stdin"] = "1"
+    if "use-syslog" in metadata:
+        if "use-syslog" in options or metadata["use-syslog"] not in ("0", "1"):
+            raise ValueError()
+        options["use-syslog"] = metadata["use-syslog"]
     if any(k in config.SECRETS and v for k, v in fields) and info.st_mode & 0o077:
         raise ValueError()
     allowed = ((config.LIMITS.keys() | config.NUMBERS.keys() | config.BOOLEANS | config.SYSTEM_ONLY)
