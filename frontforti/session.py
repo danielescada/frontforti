@@ -35,6 +35,16 @@ MESSAGES = {
     "starting-io": "Starting tunnel traffic.",
     "setting-routes": "Applying the VPN routes.",
     "setting-dns": "Applying VPN DNS settings.",
+    "accepted": "The gateway confirmed authentication.",
+    "route-protection": "Setting a route for the VPN gateway.",
+    "default-route": "Replacing the default route.",
+    "half-routes": "Setting two /1 routes.",
+    "dns-supplied": "The gateway supplied a DNS server.",
+    "resolvconf": "Using resolvconf.",
+    "direct-dns": "Updating resolv.conf directly.",
+    "restore-routes": "Restoring routes.",
+    "remove-dns": "Removing VPN nameservers.",
+    "logout": "Signed out of the gateway.",
     "up": "Tunnel established.",
     "down": "Tunnel closed.",
     "reconnecting": "Tunnel closed. OpenFortiVPN will retry.",
@@ -63,7 +73,10 @@ MESSAGES = {
     "portbusy": "The SAML callback port is unavailable.",
     "ppp": "PPP failed. Check the installed pppd and profile settings.",
     "configuration": "OpenFortiVPN could not apply this configuration.",
-    "unsupported": "This OpenFortiVPN build ignored an option.",
+    "challenge": "This sign-in challenge is unsupported. Ask IT which sign-in method to use.",
+    "unsupported": "This client lacks a required option. Check Activity → Diagnostics.",
+    "unavailable": "Cannot verify OpenFortiVPN capabilities. Check the installed client.",
+    "outdated": "OpenFortiVPN 1.24.2 or later is required. Update the system client.",
     "routes": "Some VPN routes could not be applied. Check routing before sending traffic.",
     "resolver": "DNS settings may be incomplete. Check the system resolver.",
     "warning": "OpenFortiVPN reported a warning.",
@@ -76,10 +89,11 @@ MESSAGES = {
 }
 PROMPTS = {"password": "VPN password", "otp": "One-time code", "cookie": "Session cookie",
            "pem": "Key passphrase", "pin": "Smart card PIN"}
-ERRORS = {"untrusted", "denied", "unreachable", "resolve", "tls", "samlfailed", "portbusy",
+ERRORS = {"untrusted", "denied", "challenge", "unavailable", "outdated", "unsupported",
+          "unreachable", "resolve", "tls", "samlfailed", "portbusy",
           "ppp", "configuration", "missing", "invalid", "files", "pinentry", "allocation-failed",
           "fetch-failed", "start-tunnel-failed"}
-DETAILS = {"resolving", "handshake", "verified", "exception-used", "fetching", "establishing",
+DETAILS = bridge.TRACE | {"resolving", "handshake", "verified", "exception-used", "fetching", "establishing",
            "starting-io", "setting-routes", "setting-dns"}
 MANAGED_WARNINGS = {
     "legacy": "The file requests legacy TLS or changes OpenSSL’s security level.",
@@ -103,7 +117,7 @@ def pinentry_commands(event, profile):
     return "\n".join(lines).encode()
 
 
-def launch_command():
+def launch_command(profile):
     if not os.access("/usr/bin/pkexec", os.X_OK):
         return "startfailed"
     try:
@@ -118,9 +132,11 @@ def launch_command():
     except OSError:
         return "mismatch"
     try:
-        bridge.client_path()
+        info = bridge.inspect_client(bridge.client_path())
     except OSError:
         return "missing"
+    if problem := info.problem(profile):
+        return problem
     return ["/usr/bin/pkexec", "--disable-internal-agent", bridge.HELPER]
 
 
@@ -170,7 +186,7 @@ class Session(QObject):
             return
         self.failure = self.issue = self.pending = ""
         self.was_up = self.connected = self.stopping = self.ready = False
-        command = launch_command()
+        command = launch_command(self.request)
         if isinstance(command, str):
             self.update(command)
             return
@@ -271,8 +287,8 @@ class Session(QObject):
                     self.failure = event
                 self.activity.emit(event)
                 continue
-            elif event in DETAILS or event in ("warning", "unsupported", "error", "routes", "resolver"):
-                if event in ("routes", "resolver", "unsupported"):
+            elif event in DETAILS or event in ("warning", "error", "routes", "resolver"):
+                if event in ("routes", "resolver"):
                     self.issue = MESSAGES[event]
                     if self.connected:
                         self.changed.emit("up")

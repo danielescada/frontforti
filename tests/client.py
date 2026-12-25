@@ -6,6 +6,16 @@ import sys
 import time
 
 args = sys.argv[1:]
+if args == ["--version"]:
+    print("1.24.2")
+    sys.exit(0)
+if args == ["--help"]:
+    print("Options:")
+    for name in ("config username password realm otp otp-delay otp-prompt no-ftm-push cookie-on-stdin "
+                 "saml-login user-cert user-key trusted-cert ca-file min-tls pppd-call pppd-log "
+                 "pppd-use-peerdns set-routes set-dns half-internet-routes persistent").split():
+        print("  --" + name)
+    sys.exit(0)
 assert all(secret not in " ".join(args) for secret in ("fixture-secret", "fixture-cookie", "420000"))
 assert set(os.environ) <= {"HOME", "LANG", "LC_CTYPE", "PATH", "https_proxy"}
 with open(args[args.index("-c") + 1]) as f:

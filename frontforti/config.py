@@ -39,7 +39,7 @@ CHOICES = {"auth": tuple(AUTH), "min-tls": ("1.2", "1.3"),
                         "pinentry-qt5", "pinentry-qt6", "pinentry-gtk2", "pinentry-efl",
                         "pinentry-fltk", "pinentry"),
            "otp-before": ("1",),
-           "verbosity": ("normal", "quiet", "detailed")}
+           "verbosity": ("normal", "quiet", "detailed", "trace")}
 LOCAL = {"name", "auth", "proxy", "ifname", "pinentry", "system", "verbosity", "ca-sha256", "otp-before"}
 SECRETS = {"password", "otp", "pem-passphrase", "cookie"}
 DESKTOP_FIELDS = ("name", "auth", "ifname", "proxy", "pinentry", "verbosity", "use-syslog", "otp-before")

@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as root:
 import sys
 from frontforti import __main__, session
 path = sys.argv[1]
-session.launch_command = lambda: [sys.executable, "-B", "-m", "tests.worker", path]
+session.launch_command = lambda profile: [sys.executable, "-B", "-m", "tests.worker", path]
 sys.argv = ["frontforti", "--minimized"]
 sys.exit(__main__.main())
 """

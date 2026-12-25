@@ -9,6 +9,7 @@ the session. Only predefined events and validated fields travel back.
 import base64
 from contextlib import ExitStack
 import ctypes
+from dataclasses import dataclass
 import fcntl
 import hashlib
 import os
@@ -36,8 +37,51 @@ ENV = {"HOME": "/root", "PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"}
 CLIENTS = ("/usr/bin/openfortivpn", "/usr/sbin/openfortivpn")
 HELPER = "/usr/lib/frontforti/bridge.py"
 SYSTEM_DIR = "/etc/openfortivpn"
-QUIET_OMIT = {"password", "pin", "pem", "otp", "cookie", "delay", "gateway", "authenticated",
+TRACE = {"route-protection", "default-route", "half-routes", "direct-dns", "restore-routes",
+         "remove-dns", "logout", "accepted", "dns-supplied", "resolvconf"}
+QUIET_OMIT = TRACE | {"password", "pin", "pem", "otp", "cookie", "delay", "gateway", "authenticated",
               "allocated", "interface", "setting-routes", "setting-dns"}
+
+
+@dataclass(frozen=True)
+class ClientInfo:
+    version: str
+    help_text: str
+    flags: frozenset
+
+    def missing(self, options):
+        required = {"config"}
+        # These settings are handled locally or only exist in native config files.
+        local = (config.LOCAL - {"ifname"}) | {"host", "port", "user-agent", "hostcheck",
+                                                "check-virtual-desktop", "use-syslog", "cookie-on-stdin"}
+        required.update(options.keys() - local)
+        if options.get("auth") == "cookie":
+            required.add("cookie-on-stdin")
+        return sorted(required - self.flags)
+
+    def problem(self, options):
+        match = re.fullmatch(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:[-+][0-9A-Za-z.-]+)?", self.version)
+        if not match or not self.flags:
+            return "unavailable"
+        if tuple(map(int, match.groups())) < (1, 24, 2):
+            return "outdated"
+        if self.missing(options):
+            return "unsupported"
+        return ""
+
+
+def inspect_client(binary):
+    """Probe only the fixed executable. Never pass a gateway or profile to a probe."""
+    def read(flag):
+        return subprocess.check_output([binary, flag], stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                       env=ENV, cwd="/", timeout=2).decode(errors="replace").strip()
+
+    try:
+        version, help_text = read("--version"), read("--help")
+    except (OSError, subprocess.SubprocessError):
+        return ClientInfo("unavailable", "", frozenset())
+    flags = re.findall(r"^  (?:-[a-z] (?:<[^>\n]+>, )?)?--([a-z][a-z0-9-]*)", help_text, re.M)
+    return ClientInfo(version, help_text, frozenset(flags))
 
 
 def trusted(path, directory=False):
@@ -220,7 +264,9 @@ def prepare(request, stack, binary):
             args.append("--ifname=" + p["ifname"])
         if "proxy" in p:
             env["https_proxy"] = p["proxy"]
-        if p.get("verbosity") == "detailed":
+        # A second -v can print credentials and packet data. Trace adds only
+        # predefined events from the first level and never enables raw dumps.
+        if p.get("verbosity") in ("detailed", "trace"):
             args.append("-v")
         data = config.native_config(p, runtime=True, file_descriptors=snapshots).encode()
     if options.get("auth") == "cookie":
@@ -312,6 +358,21 @@ class Output:
         if line.startswith("DEBUG:"):
             # Client debug output may include session cookies and SAML URLs.
             # Translate only whole, constant strings to fixed event names.
+            message = line[6:].strip()
+            if self.options.get("verbosity") == "trace":
+                if message.startswith("Found dns server "):
+                    return "dns-supplied"
+                if message.startswith("resolvconf_call: "):
+                    return "resolvconf"
+                detail = {
+                    "Authentication succeeded": "accepted",
+                    "Setting route to vpn server...": "route-protection",
+                    "Setting new default route...": "default-route",
+                    "Setting new half-internet routes...": "half-routes",
+                    "Attempting to modify /etc/resolv.conf directly.": "direct-dns",
+                }.get(message)
+                if detail:
+                    return detail
             return {
                 "Resolving gateway host ip": "resolving",
                 "Establishing TLS connection": "handshake",
@@ -320,7 +381,7 @@ class Output:
                 "Retrieving configuration": "fetching",
                 "Establishing the tunnel": "establishing",
                 "Starting IO through the tunnel": "starting-io",
-            }.get(line[6:].strip())
+            }.get(message)
         if line.startswith("INFO:"):
             message = line[5:].strip()
             if (not self.browser_started and self.first_handshake and "saml-login" in self.options
@@ -342,6 +403,11 @@ class Output:
                 return "setting-routes"
             if message == "Adding VPN nameservers...":
                 return "setting-dns"
+            if self.options.get("verbosity") == "trace":
+                detail = {"Restoring routes...": "restore-routes", "Removing VPN nameservers...": "remove-dns",
+                          "Logged out.": "logout"}.get(message)
+                if detail:
+                    return detail
             if self.allocated and re.fullmatch(r"Interface [a-zA-Z0-9_.:-]+ is UP\.", message):
                 self.interface_up = True
                 return "interface"
@@ -357,6 +423,8 @@ class Output:
                 return "delay"
         if line.startswith(("WARN:", "ERROR:")):
             for fragment, code in (
+                ("Gateway replied to authentication with an unsupported challenge", "challenge"),
+                ("Authentication failed", "denied"),
                 ("Could not authenticate", "denied"),
                 ("VPN allocation request failed", "allocation-failed"),
                 ("Could not get VPN configuration", "fetch-failed"),
@@ -367,6 +435,9 @@ class Output:
                 ("SSL_connect:", "tls"),
                 ("connect:", "unreachable"),
                 ("route table is incomplete", "routes"),
+                ("No ip address for a route", "routes"),
+                ("No mask for a route", "routes"),
+                ("Could not delete the current default route", "routes"),
                 ("Could not set route", "routes"),
                 ("Could not set the new default route", "routes"),
                 ("Could not set the new 0.0.0.0/1 route", "routes"),
@@ -378,9 +449,9 @@ class Output:
                 ("SSL_", "tls"),
                 ("PKCS11", "tls"),
                 ("pppd", "ppp"),
+                ("Ignoring option", "unsupported"),
                 ("configuration file", "configuration"),
                 ("Bad ", "configuration"),
-                ("Ignoring option", "unsupported"),
             ):
                 if fragment in line:
                     return code
@@ -520,7 +591,7 @@ def supervise(proc, options, control, emit, stopping, early_code):
                         emit(event)
                         # Do not let persistent mode retry a certificate failure
                         # or keep submitting credentials after an explicit denial.
-                        if (event.startswith("fingerprint ") or event == "denied"
+                        if (event.startswith("fingerprint ") or event in ("denied", "challenge", "unsupported")
                                 or (event == "untrusted" and not parser.awaiting_digest)):
                             return
 
@@ -557,6 +628,10 @@ def run(control, binary, send):
         return 0
     with ExitStack() as stack:
         args, env, fds, opts = prepare(request, stack, binary)
+        problem = inspect_client(binary).problem(opts)
+        if problem:
+            send(problem)
+            return 1
         managed_profile = request["profile"].get("auth", "").strip() == "system"
         del request
         if managed_profile:

@@ -64,6 +64,10 @@ Se a validação falhar, abra **Review certificate**. A tela mostra o perfil, o 
 
 ## Diagnóstico
 
+Em **Ctrl+L → Diagnostics**, confira a versão, os recursos anunciados pelo cliente, os componentes locais e o que o perfil pede para rotas e DNS. A verificação é local. Antes de conectar, o FrontForti verifica se o cliente é pelo menos o 1.24.2 e se oferece as opções necessárias. Um perfil administrativo passa pela verificação no auxiliar.
+
+Em **Advanced → Activity detail**, selecione **Trace (filtered)** antes de conectar para ver mais etapas de DNS e roteamento. A lista na janela de atividade filtra eventos já coletados. O modo silencioso preserva alertas. Nenhum nível exibe pacotes ou a saída bruta do cliente.
+
 **A VPN conectou, mas o site interno não abre.** Abra **Connection activity** com **Ctrl+L** e procure avisos de DNS ou rotas. Em **Edit profile → Network**, confira **Set VPN routes** e **Apply VPN DNS servers** com a equipe de TI. Salve e reconecte depois de alterar o perfil. A indicação **Connected** confirma que o túnel foi aberto. Acesso a cada recurso também depende das rotas, do DNS e das permissões no servidor.
 
 **O pedido de autorização não aparece.** Verifique o agente gráfico do polkit e confira em **Ctrl+L** se o auxiliar está instalado. `make run` abre a interface local. A conexão usa o auxiliar instalado no sistema.

@@ -64,6 +64,10 @@ If verification fails, open **Review certificate**. The dialog shows the profile
 
 ## Troubleshooting
 
+Open **Ctrl+L → Diagnostics** to check the version, advertised client features, local components and requested DNS and route settings. These checks are local. Before connecting, FrontForti requires client version 1.24.2 or later and checks for required options. The helper checks administrator profiles.
+
+Select **Trace (filtered)** under **Advanced → Activity detail** before connecting for more DNS and routing events. The activity window filters events already collected. Quiet mode preserves warnings. All levels exclude packet dumps and raw client output.
+
 **The VPN is connected, but an internal site won't open.** Press **Ctrl+L** to open **Connection activity** and check for DNS or routing warnings. Under **Edit profile → Network**, review **Set VPN routes** and **Apply VPN DNS servers** with IT. Save and reconnect after a change. **Connected** confirms that the tunnel opened. Access to a service also depends on routes, DNS and server permissions.
 
 **The authorization prompt is missing.** Check your desktop polkit agent. Press **Ctrl+L** to see if the helper is installed. The command `make run` opens the local interface. A VPN connection uses the system helper.

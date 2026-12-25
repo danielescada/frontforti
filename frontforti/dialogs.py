@@ -2,7 +2,6 @@
 
 import os
 import re
-import subprocess
 from PySide6.QtCore import Qt, QRect
 from PySide6.QtGui import QFontDatabase, QPainter
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFileDialog, QFormLayout,
@@ -10,7 +9,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QFil
                                QHBoxLayout, QLineEdit, QMessageBox, QPushButton, QScrollArea,
                                QSizePolicy, QTabWidget, QVBoxLayout, QWidget)
 
-from . import bridge, config, storage
+from . import bridge, config, diagnostics, storage
 from .design import icon, label
 from .session import DETAILS, MESSAGES, PROMPTS
 
@@ -303,7 +302,7 @@ class ProfileDialog(QDialog):
         self.field("hostcheck", "Host check")
         self.field("check-virtual-desktop", "Virtual desktop")
         self.choice("verbosity", "Activity detail", {"normal": "Normal", "quiet": "Quiet",
-                                                     "detailed": "Detailed (filtered)"})
+                                                     "detailed": "Detailed (filtered)", "trace": "Trace (filtered)"})
         self.check("use-syslog", "Send sanitized session events to syslog")
         self.hint("Use an administrator configuration for PPP plugins, peer files, debug logs or legacy TLS.")
         self.error = label("", "issue", True)
@@ -677,9 +676,10 @@ class Activity(QDialog):
         header.addWidget(label("Connection activity", "title"))
         self.level = Choice()
         self.level.setAccessibleName("Activity detail")
-        self.level.addItems(["Quiet", "Normal", "Detailed"])
-        self.level.setCurrentIndex({"quiet": 0, "normal": 1, "detailed": 2}[
-            (parent.settings.current or {}).get("verbosity", "normal")])
+        self.level.addItems(["Quiet", "Normal", "Detailed", "Trace"])
+        self.profile = parent.temporary or parent.settings.current
+        self.level.setCurrentIndex({"quiet": 0, "normal": 1, "detailed": 2, "trace": 3}[
+            (self.profile or {}).get("verbosity", "normal")])
         header.addWidget(self.level)
         layout.addLayout(header)
         self.view = QPlainTextEdit()
@@ -689,44 +689,39 @@ class Activity(QDialog):
         self.level.currentIndexChanged.connect(self.refresh)
         parent.session.activity.connect(self.refresh)
         try:
-            self.binary = bridge.client_path()
+            self.info = bridge.inspect_client(bridge.client_path())
         except OSError:
-            self.binary = None
-        version = self.info("--version") if self.binary else "missing"
+            self.info = bridge.ClientInfo("missing", "", frozenset())
+        version = self.info.version
         helper = "installed" if os.access(bridge.HELPER, os.X_OK) else "missing"
         tray = "Tray available" if parent.tray.isVisible() else "No tray detected"
         layout.addWidget(label(f"FrontForti {QApplication.applicationVersion()}  ·  OpenFortiVPN {version}",
                                "muted", True))
         layout.addWidget(label(f"Helper {helper}  ·  {tray}", "muted", True))
-        release = re.fullmatch(r"(\d{1,4})\.(\d{1,4})\.(\d{1,4})(?:[-+].*)?", version)
-        if release and tuple(map(int, release.groups())) < (1, 24, 2):
-            layout.addWidget(label("OpenFortiVPN 1.24.2 includes additional security fixes. "
-                                   "Check for an approved update or backported fixes.", "issue", True))
+        if problem := self.info.problem(self.profile or {}):
+            layout.addWidget(label(MESSAGES["missing" if version == "missing" else problem], "issue", True))
         layout.addWidget(label("Activity is cleared when you quit.", "muted"))
         row = QHBoxLayout()
         help_button = button("Client help", "flat")
-        help_button.setEnabled(bool(self.binary))
-        help_button.clicked.connect(self.show_help)
+        help_button.setEnabled(bool(self.info.help_text))
+        help_button.clicked.connect(lambda: self.show_text("OpenFortiVPN client help", self.info.help_text))
         row.addWidget(help_button)
+        checks = button("Diagnostics", "flat")
+        checks.clicked.connect(lambda: self.show_text("Diagnostics", diagnostics.report(
+            self.info, self.profile, parent.session)))
+        row.addWidget(checks)
         row.addStretch()
         done = button("Done")
         done.clicked.connect(self.accept)
         row.addWidget(done)
         layout.addLayout(row)
 
-    def info(self, option):
-        try:
-            return subprocess.check_output([self.binary, option], stdin=subprocess.DEVNULL,
-                                           stderr=subprocess.STDOUT, timeout=2).decode(errors="replace").strip()
-        except (OSError, subprocess.SubprocessError):
-            return "unavailable"
-
-    def show_help(self):
+    def show_text(self, title, content):
         dialog = QDialog(self)
-        dialog.setWindowTitle("OpenFortiVPN client help")
+        dialog.setWindowTitle(title)
         dialog.resize(730, 515)
         layout = QVBoxLayout(dialog)
-        view = QPlainTextEdit(self.info("--help"))
+        view = QPlainTextEdit(content)
         view.setReadOnly(True)
         layout.addWidget(view)
         dialog.exec()
@@ -734,6 +729,8 @@ class Activity(QDialog):
 
     def refresh(self):
         hidden = set()
+        if self.level.currentIndex() < 3:
+            hidden.update(bridge.TRACE)
         if self.level.currentIndex() < 2:
             hidden.update(DETAILS)
             hidden.update(("interface", "allocated", "ready", "submitting", "delay"))
