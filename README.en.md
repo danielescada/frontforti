@@ -14,7 +14,7 @@ FrontForti is a graphical interface for [OpenFortiVPN](https://github.com/adrien
 
 ## Install on Arch Linux
 
-With Git and `base-devel` installed, run these commands as your regular user. The package builder will ask for permission to install dependencies and the package.
+With Git, `base-devel` and OpenFortiVPN 1.24.2 or later available, run these commands as your regular user. The package builder will ask for permission to install dependencies and the package.
 
 ```sh
 git clone https://github.com/danielescada/frontforti.git

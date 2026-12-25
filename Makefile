@@ -5,14 +5,18 @@ SHARE = $(ROOT)/share
 MODULES = __main__.py config.py linux_security.py design.py dialogs.py session.py storage.py window.py
 VERSION ?= $(shell python3 -IB frontforti/__init__.py)
 
-.PHONY: test run version install uninstall
+.PHONY: test test-loopback run version install uninstall
 test: export QT_QPA_PLATFORM := offscreen
 test: export DBUS_SESSION_BUS_ADDRESS := disabled:
 test:
 	python3 -B -c "from frontforti.__main__ import QApplication, Settings, Window, init_style; \
 		app = QApplication([]); init_style(app); window = Window(Settings()); \
 		window.show(); app.processEvents(); assert window.isVisible()"
-	@if test -d tests; then python3 -B -m unittest discover -s tests -t . -v; fi
+	python3 -B -m unittest discover -s tests -t . -v
+
+CLIENT ?= /usr/bin/openfortivpn
+test-loopback:
+	tests/check-loopback.sh "$(CLIENT)"
 
 run:
 	python3 -B -m frontforti

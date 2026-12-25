@@ -4,7 +4,7 @@
 
 ## Instalação manual
 
-Para o Arch Linux, siga o [passo a passo com makepkg](../README.md#instalação-no-arch-linux). Em outras distribuições, instale Git, GNU Make, Python 3.10 ou superior, PySide6 com Qt SVG e Qt DBus, OpenFortiVPN 1.24.1 ou superior, PPP (`pppd`) e polkit com `pkexec` e um agente de autenticação gráfico. O `pinentry` é opcional.
+Para o Arch Linux, siga o [passo a passo com makepkg](../README.md#instalação-no-arch-linux). Em outras distribuições, instale Git, GNU Make, Python 3.10 ou superior, PySide6 com Qt SVG e Qt DBus, OpenFortiVPN 1.24.2 ou superior, PPP (`pppd`) e polkit com `pkexec` e um agente de autenticação gráfico. O `pinentry` é opcional.
 
 Use uma versão atualizada do OpenFortiVPN fornecida pela sua distribuição. A versão base indica compatibilidade. Você pode manter uma versão mais recente instalada.
 
@@ -16,7 +16,7 @@ sudo make VERSION="$(make version)" install
 frontforti
 ```
 
-O teste abre a janela em memória, sem conectar à VPN. A instalação coloca a interface, o auxiliar e a política do polkit em `/usr`. Para remover uma instalação manual, use `sudo make uninstall` na mesma pasta. Os perfis pessoais são preservados.
+A suíte usa uma janela em memória e um cliente simulado. Para testar o cliente real com um servidor de demonstração em uma rede isolada, use `make test-loopback`. O teste exige namespaces de usuário e de rede, iproute2 e OpenSSL. A instalação coloca a interface, o auxiliar e a política do polkit em `/usr`. Para remover uma instalação manual, use `sudo make uninstall` na mesma pasta. Os perfis pessoais são preservados.
 
 ## Perfis e autenticação
 
