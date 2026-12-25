@@ -2,10 +2,10 @@ APP_ID = io.github.frontforti.FrontForti
 ROOT = $(DESTDIR)/usr
 LIB = $(ROOT)/lib/frontforti
 SHARE = $(ROOT)/share
-MODULES = __main__.py config.py linux_security.py design.py dialogs.py session.py storage.py window.py
+MODULES = __main__.py commands.py config.py linux_security.py design.py dialogs.py session.py storage.py window.py
 VERSION ?= $(shell python3 -IB frontforti/__init__.py)
 
-.PHONY: test test-loopback run version install uninstall
+.PHONY: test test-loopback test-commands run version install uninstall
 test: export QT_QPA_PLATFORM := offscreen
 test: export DBUS_SESSION_BUS_ADDRESS := disabled:
 test:
@@ -13,6 +13,9 @@ test:
 		app = QApplication([]); init_style(app); window = Window(Settings()); \
 		window.show(); app.processEvents(); assert window.isVisible()"
 	python3 -B -m unittest discover -s tests -t . -v
+
+test-commands:
+	python3 -B -m tests.check_commands
 
 CLIENT ?= /usr/bin/openfortivpn
 test-loopback:

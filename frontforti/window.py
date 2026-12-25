@@ -57,6 +57,8 @@ class Window(QWidget):
         self.secret = None
         self.review = None
         self.attempt_index = None
+        self.temporary = None
+        self.temporary_result = ""
         self.events = deque(maxlen=120)
         self.connected_since = 0
         self.timer = QTimer(self)
@@ -276,6 +278,16 @@ class Window(QWidget):
         self.events.append((code, datetime.now().strftime("%H:%M:%S") + "   " + MESSAGES[code]))
 
     def on_state(self, code):
+        self.temporary_result = ""
+        if self.temporary and not self.session.active:
+            p, self.temporary = self.temporary, None
+            self.temporary_result = "One-time connection ended. " + MESSAGES[code]
+            if code == "untrusted" and self.session.certificate:
+                self.restore()
+                self.review = CertificateDialog(self, p, self.session.certificate, temporary=True)
+                self.review.finished.connect(self.review_closed)
+                self.review.open()
+                self.session.certificate = None
         if code == "up":
             if not self.timer.isActive():
                 self.connected_since = time.monotonic()
@@ -344,9 +356,12 @@ class Window(QWidget):
 
     def render(self):
         c = PALETTES[self.settings.theme]
-        p, s = self.settings.current, self.session
+        p, s = self.temporary or self.settings.current, self.session
         code = s.state
-        if code == "up":
+        if self.temporary_result:
+            heading, action, state = "Disconnected", "Connect", "idle"
+            self.detail.setText(self.temporary_result)
+        elif code == "up":
             heading, action, state = "Connected", "Disconnect", "up"
             if s.issue:
                 heading, state = "Check VPN settings", "error"
@@ -395,7 +410,7 @@ class Window(QWidget):
         self.check_tray()
 
     def profile_text(self):
-        p = self.settings.current
+        p = self.temporary or self.settings.current
         if not p:
             return
         width = self.width() - 222
@@ -410,6 +425,9 @@ class Window(QWidget):
 
     def resizeEvent(self, event):
         self.profile_text()
+
+    def busy(self):
+        return bool(self.session.active or self.review or self.quitting or QApplication.activeModalWidget())
 
     def toggle(self):
         if self.review or (not self.session.active and QApplication.activeModalWidget()):
@@ -426,16 +444,22 @@ class Window(QWidget):
                 QMessageBox.warning(self, "Check saved settings", "The saved profile changed or cannot "
                                     "be read safely. Quit and reopen FrontForti before connecting.")
                 return
-            username = None
-            if profile["auth"] in ("password", "identity") and not profile.get("username"):
-                username, accepted = QInputDialog.getText(
-                    self, "VPN username", f"Username for {profile['host']}:{profile['port']}")
-                if not accepted:
-                    return
-            self.attempt_index = self.settings.selected
-            self.session.start(profile, username)
+            self.connect_profile(profile)
         else:
             self.editor()
+
+    def connect_profile(self, profile, *, once=False):
+        username = None
+        if profile["auth"] in ("password", "identity") and not profile.get("username"):
+            username, accepted = QInputDialog.getText(
+                self, "VPN username", f"Username for {profile['host']}:{profile['port']}")
+            if not accepted:
+                return
+        if self.quitting or self.session.active:
+            return
+        self.attempt_index = None if once else self.settings.selected
+        self.temporary = profile if once else None
+        self.session.start(profile, username)
 
     def sign_in(self, url):
         self.url = url
@@ -475,7 +499,7 @@ class Window(QWidget):
         menu = QMenu(self)
         menu.addAction("Add profile…", self.editor).setEnabled(not self.session.active)
         menu.addAction("Import configuration…", self.import_profile).setEnabled(not self.session.active)
-        p = self.settings.current
+        p = None if self.temporary else self.settings.current
         menu.addAction("Export configuration…", self.export_profile).setEnabled(bool(p and p["auth"] != "system"))
         menu.addAction("Export for administrator…", self.export_admin).setEnabled(bool(p and p["auth"] != "system"))
         menu.addSeparator()
@@ -537,10 +561,20 @@ class Window(QWidget):
         except ValueError as e:
             QMessageBox.warning(self, "Import failed", str(e))
             return
-        note = "Verify the gateway and network settings before saving."
+        self.open_import(profile, skipped, review)
+
+    def open_import(self, profile, skipped, review, *, once=False):
+        note = ("Review the gateway and settings. This profile will not be saved." if once else
+                "Verify the gateway and network settings before saving.")
         if skipped:
             note += " Omitted settings include " + ", ".join(sorted(skipped)) + "."
-        self.editor(initial=profile, note=note, review=review)
+        if once:
+            dialog = ProfileDialog(self, profile, note=note, review=review, once=True)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                self.connect_profile(dialog.profile, once=True)
+            dialog.deleteLater()
+        else:
+            self.editor(initial=profile, note=note, review=review)
 
     def export_profile(self):
         self.save_export(config.native_config(self.settings.current), "vpn.conf")

@@ -18,6 +18,21 @@ frontforti
 
 A suíte usa uma janela em memória e um cliente simulado. Para testar o cliente real com um servidor de demonstração em uma rede isolada, use `make test-loopback`. O teste exige namespaces de usuário e de rede, iproute2 e OpenSSL. A instalação coloca a interface, o auxiliar e a política do polkit em `/usr`. Para remover uma instalação manual, use `sudo make uninstall` na mesma pasta. Os perfis pessoais são preservados.
 
+## Terminal
+
+```sh
+frontforti --list-profiles
+frontforti --connect "Example VPN"
+frontforti --status
+frontforti --disconnect
+frontforti --minimized
+frontforti --config vpn.conf
+```
+
+Use o nome exato e único do perfil. `--connect` solicita a conexão na sessão gráfica e pode ser combinado com `--minimized`. Se a interface já estiver aberta, o pedido segue pelo D-Bus. Caso contrário, o processo permanece aberto enquanto o aplicativo estiver em execução. Use `--status` para acompanhar o resultado. `warning` indica túnel aberto com avisos.
+
+`--config` abre uma revisão antes de conectar uma única vez. O arquivo original e os perfis salvos ficam intactos. Senhas, cookies e códigos são solicitados na interface. Para adicionar permanentemente, use **Import configuration**.
+
 ## Perfis e autenticação
 
 <p align="center"><img src="screenshots/profile.png" width="500" alt="Formulário Add profile com endereço, porta, autenticação e FortiToken Mobile"></p>

@@ -64,7 +64,7 @@ def destination_label(value, width):
 class CertificateDialog(QDialog):
     """Review only the certificate reported by the completed session."""
 
-    def __init__(self, parent, profile, certificate):
+    def __init__(self, parent, profile, certificate, *, temporary=False):
         super().__init__(parent)
         self.setWindowTitle("Review gateway certificate")
         self.setFixedWidth(498)
@@ -103,8 +103,11 @@ class CertificateDialog(QDialog):
         self.digest = digest_label(certificate.digest)
         details.addWidget(self.digest)
         layout.addWidget(box)
-        allowed = certificate.can_trust(profile)
-        if profile["auth"] == "system":
+        allowed = not temporary and certificate.can_trust(profile)
+        if temporary:
+            layout.addWidget(label("Import and save the profile before adding any independently "
+                                   "verified certificate exceptions.", "hint", True))
+        elif profile["auth"] == "system":
             layout.addWidget(label("Your administrator manages this configuration. Ask them to check "
                                    "the fingerprint and update the system file.", "hint", True))
         elif not allowed:
@@ -222,9 +225,9 @@ class ExceptionsDialog(QDialog):
 class ProfileDialog(QDialog):
     REMOVE = 2
 
-    def __init__(self, parent, profile=None, editing=False, note="", review=None):
+    def __init__(self, parent, profile=None, editing=False, note="", review=None, *, once=False):
         super().__init__(parent)
-        self.setWindowTitle("Edit profile" if editing else "Add profile")
+        self.setWindowTitle("Connect once" if once else "Edit profile" if editing else "Add profile")
         self.setMinimumWidth(485)
         self.resize(534, min(625, self.screen().availableGeometry().height() - 70))
         self.editing = editing
@@ -246,7 +249,7 @@ class ProfileDialog(QDialog):
             inspect.clicked.connect(self.review_import)
             self.form.addRow(inspect)
         self.field("name", "Profile name", "Optional")
-        self.choice("auth", "Sign-in method", config.AUTH)
+        self.choice("auth", "Sign-in method", {k: v for k, v in config.AUTH.items() if not once or k != "system"})
         self.field("system", "File name", "config")
         self.system_hint = self.hint("Use a trusted, root-owned file in /etc/openfortivpn. "
                                      "This file controls the gateway and all privileged settings.")
@@ -313,7 +316,7 @@ class ProfileDialog(QDialog):
         cancel = button("Cancel")
         cancel.clicked.connect(self.reject)
         controls.addWidget(cancel)
-        save = button("Save profile", "primary")
+        save = button("Connect once" if once else "Save profile", "primary")
         save.setDefault(True)
         save.clicked.connect(self.accept)
         controls.addWidget(save)
