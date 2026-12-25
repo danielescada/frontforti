@@ -48,6 +48,10 @@ Press **Ctrl+N** to add a profile. While disconnected, click the pencil to edit 
 | **Client certificate or smart card** | In **Security**, choose the certificate and PEM key or enter a supported PKCS#11 identifier. |
 | **Administrator configuration** | Enter just the name of the file managed by IT in `/etc/openfortivpn/`. Review the destination and warnings before continuing. |
 
+Under **FortiToken Mobile**, **Enter code before connecting** asks for the code after system authorization. The helper waits up to 60 seconds for the first valid challenge before discarding the code. The app asks again if necessary. Only the preference is stored in the profile.
+
+**Security** accepts PKCS#11 token, object, library and slot selectors. Availability depends on the installed provider. External modules, URI queries and PIN sources are rejected. **Secret entry** can use a system-installed graphical pinentry.
+
 ## Certificates
 
 If verification fails, open **Review certificate**. The dialog shows the profile, gateway and rejected certificate fingerprint when OpenFortiVPN provides it.

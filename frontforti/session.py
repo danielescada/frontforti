@@ -2,7 +2,7 @@
 
 import os
 import re
-from urllib.parse import unquote_to_bytes
+from urllib.parse import quote, unquote_to_bytes
 
 from PySide6.QtCore import QObject, QProcess, QUrl, Signal
 
@@ -88,6 +88,19 @@ MANAGED_WARNINGS = {
     "logging": "PPP debug logging may record sensitive data.",
     "credentials": "The administrator file supplies credentials.",
 }
+
+
+def pinentry_commands(event, profile):
+    destination = f"{profile['host']}:{profile['port']}"
+    if profile.get("trusted-cert"):
+        destination += " (certificate exception enabled)"
+    lines = ["SETTITLE FrontForti", f"SETDESC {PROMPTS[event]} for {destination}"]
+    if event == "password" and profile.get("username"):
+        # Use OpenFortiVPN's account hint. Never request external password caching.
+        hint = "_".join((profile["username"], profile.get("realm", ""), profile["host"], "password"))
+        lines.append("SETKEYINFO " + quote(hint, safe=""))
+    lines.extend(["SETPROMPT " + PROMPTS[event], "GETPIN", "BYE", ""])
+    return "\n".join(lines).encode()
 
 
 def launch_command():
@@ -294,17 +307,22 @@ class Session(QObject):
 
     def ask_pinentry(self, event):
         # Assuan over private pipes, run in the desktop user's session only.
+        program = "/usr/bin/" + self.profile["pinentry"]
+        target = os.path.realpath(program)
+        try:
+            if not target.startswith("/usr/bin/") or not bridge.trusted(target) or not os.access(target, os.X_OK):
+                self.stop("pinentry")
+                return
+        except OSError:
+            self.stop("pinentry")
+            return
         child = QProcess(self)
         self.entry = child
         child.setStandardErrorFile(QProcess.nullDevice())
         child.finished.connect(lambda *_: self.pinentry_done(child))
         child.errorOccurred.connect(lambda error: self.pinentry_error(child, error))
-        child.start("/usr/bin/" + self.profile["pinentry"], [])
-        destination = f"{self.request['host']}:{self.request['port']}"
-        if self.request.get("trusted-cert"):
-            destination += " (certificate exception enabled)"
-        child.write(("SETTITLE FrontForti\nSETDESC " + PROMPTS[event] + " for " + destination
-                     + "\nSETPROMPT " + PROMPTS[event] + "\nGETPIN\nBYE\n").encode())
+        child.start(program, [])
+        child.write(pinentry_commands(event, self.request))
         child.closeWriteChannel()
 
     def pinentry_error(self, child, error):

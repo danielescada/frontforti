@@ -435,8 +435,34 @@ def stop_client(proc):
     return "forced"
 
 
-def supervise(proc, options, control, emit, stopping):
+def clear_code(code):
+    code[:] = b"\0" * len(code)
+    code.clear()
+
+
+def read_early_code(control, code, stopping):
+    limit = config.SECRET_LIMITS["otp"] + 1
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline and not stopping():
+        if not select.select([control], [], [], 0.4)[0]:
+            continue
+        part = os.read(control, limit + 1)
+        if not part:
+            return False
+        code.extend(part)
+        if len(code) > limit:
+            raise ValueError()
+        if b"\n" in code:
+            if (len(code) < 2 or not code.endswith(b"\n")
+                    or not config.single_line(code[:-1].decode(), limit - 1)):
+                raise ValueError()
+            return True
+    return False
+
+
+def supervise(proc, options, control, emit, stopping, early_code):
     parser = Output(options)
+    expires = time.monotonic() + 60
     pending = None
     response = b""
     with selectors.DefaultSelector() as poll:
@@ -447,6 +473,8 @@ def supervise(proc, options, control, emit, stopping):
             emit(pending)
         while not stopping():
             ready = poll.select(0.4)
+            if early_code and time.monotonic() >= expires:
+                clear_code(early_code)
             if not ready and proc.poll() is not None:
                 return
             for key, _ in ready:
@@ -475,9 +503,19 @@ def supervise(proc, options, control, emit, stopping):
                     for event in parser.feed(data):
                         if event == "no-fingerprint":
                             return
+                        if early_code and event in ("authenticated", "down", "untrusted", "denied", "resolve",
+                                                    "unreachable", "error", "tls", "configuration"):
+                            clear_code(early_code)
                         if event in config.SECRET_LIMITS:
                             if pending or not parser.allow_prompt(event):
                                 raise ValueError()
+                            if event == "otp" and early_code:
+                                # Only answer a valid challenge, once. No code in argv,
+                                # the native configuration, or persistent retries.
+                                proc.stdin.write(early_code)
+                                proc.stdin.flush()
+                                clear_code(early_code)
+                                continue
                             pending = event
                         emit(event)
                         # Do not let persistent mode retry a certificate failure
@@ -542,12 +580,18 @@ def run(control, binary, send):
             if log and (opts.get("verbosity") != "quiet" or event.split(" ", 1)[0] not in QUIET_OMIT):
                 syslog.syslog(syslog.LOG_INFO, "FrontForti " + event.split(" ", 1)[0])
 
+        early_code = bytearray()
+        if opts.get("otp-before") == "1":
+            stack.callback(clear_code, early_code)
+            emit("otp")
+            if not read_early_code(control, early_code, lambda: stopped):
+                return 1
         proc = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                 stderr=subprocess.STDOUT, env=env, cwd="/", pass_fds=fds,
                                 start_new_session=True, bufsize=0,
                                 preexec_fn=parent_death_handler())
         try:
-            supervise(proc, opts, control, emit, lambda: stopped)
+            supervise(proc, opts, control, emit, lambda: stopped, early_code)
         finally:
             # Closing the child's output pipe early can interrupt its cleanup.
             warning = stop_client(proc)

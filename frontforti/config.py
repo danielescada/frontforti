@@ -9,7 +9,7 @@ from ipaddress import IPv4Address
 import json
 import re
 import unicodedata
-from urllib.parse import quote
+from urllib.parse import quote, unquote_to_bytes
 
 AUTH = {
     "password": "Username and password",
@@ -36,17 +36,19 @@ NUMBERS = {"port": (1, 65535), "saml-login": (1024, 65535),
            "otp-delay": (0, 86400), "persistent": (0, 86400)}
 CHOICES = {"auth": tuple(AUTH), "min-tls": ("1.2", "1.3"),
            "pinentry": ("pinentry-qt", "pinentry-gnome3", "pinentry-gtk", "pinentry-gtk-2",
-                        "pinentry-qt5", "pinentry-fltk", "pinentry"),
+                        "pinentry-qt5", "pinentry-qt6", "pinentry-gtk2", "pinentry-efl",
+                        "pinentry-fltk", "pinentry"),
+           "otp-before": ("1",),
            "verbosity": ("normal", "quiet", "detailed")}
-LOCAL = {"name", "auth", "proxy", "ifname", "pinentry", "system", "verbosity", "ca-sha256"}
+LOCAL = {"name", "auth", "proxy", "ifname", "pinentry", "system", "verbosity", "ca-sha256", "otp-before"}
 SECRETS = {"password", "otp", "pem-passphrase", "cookie"}
-DESKTOP_FIELDS = ("name", "auth", "ifname", "proxy", "pinentry", "verbosity", "use-syslog")
+DESKTOP_FIELDS = ("name", "auth", "ifname", "proxy", "pinentry", "verbosity", "use-syslog", "otp-before")
 REVIEW_FIELDS = (*FILES, "trusted-cert", "pinentry", "proxy", "ifname", "use-syslog")
 SECRET_LIMITS = {"password": 255, "otp": 63, "pem": 31, "pin": 63, "cookie": 4084}
 SYSTEM_ONLY = {"pppd-log", "pppd-call", "pppd-plugin", "insecure-ssl", "seclevel-1"}
 MAX_FILE = 2 * 1024 * 1024
 MAX_REQUEST = 9 * 1024 * 1024
-PROTOCOL = 3
+PROTOCOL = 4
 HOST_LABEL = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
 SHA256 = re.compile(r"[a-fA-F0-9]{64}")
 
@@ -126,6 +128,43 @@ def normalize_digests(value):
     return ",".join(dict.fromkeys(result))
 
 
+def valid_token_uri(uri):
+    """RFC 7512 path selectors only. Never accept queries, modules or PIN sources."""
+    if uri == "pkcs11:":
+        return True
+    if not uri.startswith("pkcs11:"):
+        return False
+    seen = set()
+    for part in uri[7:].split(";"):
+        key, sep, value = part.partition("=")
+        if not sep or key in seen or not re.fullmatch(r"(?:[a-zA-Z0-9._~,:+@-]|%[a-fA-F0-9]{2})+", value):
+            return False
+        seen.add(key)
+        if key == "id":
+            continue  # CKA_ID is binary, including zero bytes.
+        if key == "slot-id":
+            if not re.fullmatch("[0-9]{1,20}", value) or int(value) >= 2**64:
+                return False
+        elif key == "library-version":
+            if not re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,3})?", value) or any(
+                    int(n) > 255 for n in value.split(".")):
+                return False
+        elif key == "type":
+            if value not in ("cert", "private", "public", "secret-key", "data"):
+                return False
+        elif key in ("token", "object", "serial", "manufacturer", "model", "slot-description",
+                     "slot-manufacturer", "library-description", "library-manufacturer"):
+            try:
+                decoded = unquote_to_bytes(value).decode("utf-8")
+            except UnicodeError:
+                return False
+            if not single_line(decoded, 2048) or any(c in decoded for c in ";?="):
+                return False
+        else:
+            return False
+    return True
+
+
 def validate(profile):
     """Return a normalized copy or fail closed, including on unknown keys."""
     if not isinstance(profile, dict):
@@ -170,6 +209,8 @@ def validate(profile):
         raise ValueError("Choose a client certificate or smart card on the Security tab.")
     if auth not in ("password", "identity") and "username" in p:
         raise ValueError("Only account sign-in takes a username.")
+    if "otp-before" in p and (auth not in ("password", "identity", "cert") or p.get("no-ftm-push") != "1"):
+        raise ValueError("Early code entry requires one-time code authentication.")
     if "sni" in p and not valid_host(p["sni"]):
         raise ValueError("Invalid TLS server name.")
     if "proxy" in p and p["proxy"] != "environment":
@@ -194,9 +235,7 @@ def validate(profile):
         if key not in p:
             continue
         if key == "user-cert" and p[key].startswith("pkcs11:"):
-            # Only token selectors. Never permit module loading or PIN sources.
-            item = r"(?:token|object|id|serial|manufacturer|model|type|slot-id)=(?:[A-Za-z0-9._~-]|%[a-fA-F0-9]{2})+"
-            if not re.fullmatch(rf"pkcs11:(?:{item}(?:;{item})*)?", p[key]) or "user-key" in p:
+            if not valid_token_uri(p[key]) or "user-key" in p:
                 raise ValueError("Use a PKCS#11 token selector without a module, PIN or separate key.")
         elif (not p[key].startswith("/") or ".." in p[key].split("/")
               or p[key].lstrip("/").split("/", 1)[0] in ("dev", "proc", "sys")):

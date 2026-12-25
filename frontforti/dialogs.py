@@ -258,8 +258,11 @@ class ProfileDialog(QDialog):
         self.field("username", "Username", "Ask each time if blank")
         self.field("realm", "Realm", "Optional")
         self.field("saml-login", "Callback port", default="8020")
-        self.choice("no-ftm-push", "FortiToken Mobile",
-                    {"0": "Push when available", "1": "Use one-time code"})
+        token = self.choice("no-ftm-push", "FortiToken Mobile",
+                            {"0": "Push when available", "1": "Use one-time code",
+                             "early": "Enter code before connecting"})
+        if self.original.get("otp-before") == "1":
+            token.setCurrentIndex(token.findData("early"))
         self.choice("pinentry", "Secret entry", {"": "FrontForti", **{v: v for v in config.CHOICES["pinentry"]}})
         self.method_hint = self.hint("")
         self.page("Network")
@@ -427,6 +430,7 @@ class ProfileDialog(QDialog):
             box.addItem(name, value)
         box.setCurrentIndex(max(0, box.findData(self.original.get(key, ""))))
         self.add(key, title, box)
+        return box
 
     def tristate(self, key, title):
         self.choice(key, title, {"": "Client default", "1": "Yes", "0": "No"})
@@ -488,6 +492,8 @@ class ProfileDialog(QDialog):
                 value = widget.text().strip()
             if value:
                 p[key] = value
+        if p.get("no-ftm-push") == "early":
+            p["no-ftm-push"] = p["otp-before"] = "1"
         if p["auth"] != "system" and self.desktop_proxy.isChecked():
             p["proxy"] = "environment"
         return config.validate(p)

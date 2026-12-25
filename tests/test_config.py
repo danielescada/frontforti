@@ -14,6 +14,26 @@ DIGEST = "ab" * 32
 
 
 class ConfigTests(unittest.TestCase):
+    def test_pkcs11_selectors(self):
+        for uri in ("pkcs11:", "pkcs11:library-description=OpenSC;library-version=1.2;slot-id=2",
+                    "pkcs11:slot-manufacturer=Demo;slot-description=Smart%20Card;id=%00%ff;type=cert",
+                    "pkcs11:library-manufacturer=Example,Inc.;object=VPN"):
+            self.assertEqual(config.validate({**PROFILE, "user-cert": uri})["user-cert"], uri)
+        for item in ("slot-id=-1", "library-version=1.256", "token=x;token=y", "pin-source=file",
+                     "id=%xx", "object=X?module-path=evil", "token=foo%00", "module-name=example",
+                     "object=x%3bpin-value%3d1", "type=unsupported", "token=x%0a"):
+            with self.subTest(item=item), self.assertRaises(ValueError):
+                config.validate({**PROFILE, "user-cert": "pkcs11:" + item})
+
+    def test_early_code_is_a_preference_only(self):
+        p = config.validate({**PROFILE, "otp-before": "1", "no-ftm-push": "1"})
+        self.assertNotIn("otp-before", config.native_config(p, runtime=True))
+        self.assertEqual(config.import_config(config.native_config(p))[0], p)
+        with self.assertRaises(ValueError):
+            config.validate({**PROFILE, "otp-before": "1"})
+        with self.assertRaises(ValueError):
+            config.validate({**p, "otp-before": "420000"})
+
     def test_exported_cookie_uses_cli_not_ignored_directive(self):
         p = config.validate({"name": "Guest VPN", "auth": "cookie", "host": "vpn.test"})
         data = config.native_config(p)

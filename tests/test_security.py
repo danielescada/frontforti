@@ -17,7 +17,7 @@ from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox
 
 from frontforti import bridge, config, linux_security, storage
 from frontforti.dialogs import ProfileDialog
-from frontforti.session import Session
+from frontforti.session import Session, pinentry_commands
 from frontforti.window import Window
 
 APP = QApplication.instance() or QApplication([])
@@ -27,6 +27,24 @@ PEM = b"-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----\n"
 
 
 class SecurityTests(unittest.TestCase):
+    def test_pinentry_identifier_is_escaped_and_account_only(self):
+        p = {**BASE, "username": "A B%0a", "realm": "a&b", "port": "443"}
+        data = pinentry_commands("password", p)
+        self.assertIn(b"SETKEYINFO A%20B%250a_a%26b_vpn.example_password\n", data)
+        for prompt in ("cookie", "otp", "pem", "pin"):
+            self.assertNotIn(b"SETKEYINFO", pinentry_commands(prompt, p))
+
+    def test_early_code_framing(self):
+        for value in (b"X" * 64 + b"\n", b"123456\nextra\n", b"\n", b"12\x0034\n"):
+            r, w = os.pipe()
+            try:
+                os.write(w, value)
+                with self.assertRaises(ValueError):
+                    bridge.read_early_code(r, bytearray(), lambda: False)
+            finally:
+                os.close(r)
+                os.close(w)
+
     def setUp(self):
         root = tempfile.TemporaryDirectory()
         self.addCleanup(root.cleanup)

@@ -48,6 +48,10 @@ Use **Ctrl+N** para criar um perfil. Com a VPN desconectada, clique no lápis pa
 | **Client certificate or smart card** | Em **Security**, selecione o certificado e a chave PEM ou indique um identificador PKCS#11 compatível. |
 | **Administrator configuration** | Informe apenas o nome do arquivo gerenciado pela equipe de TI em `/etc/openfortivpn/`. Confira o destino e os avisos antes de aceitar. |
 
+Em **FortiToken Mobile**, a opção **Enter code before connecting** solicita o código após a autorização do sistema. O auxiliar aguarda o primeiro desafio válido por até 60 segundos antes de descartar o código. Se necessário, a interface solicita outro. Somente a preferência fica no perfil.
+
+**Security** aceita seletores PKCS#11 de token, objeto, biblioteca e slot. A compatibilidade depende do provedor instalado. URLs com módulos externos, consultas ou fontes de PIN são recusadas. **Secret entry** pode usar um pinentry gráfico instalado pelo sistema.
+
 ## Certificados
 
 Se a validação falhar, abra **Review certificate**. A tela mostra o perfil, o servidor e a impressão digital do certificado rejeitado, quando fornecida pelo OpenFortiVPN.

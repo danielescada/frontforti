@@ -122,6 +122,13 @@ class Client(unittest.TestCase):
         self.assertEqual(self.server.result, "otp", events)
         self.assertIn("otp", events)
 
+    def test_early_code(self):
+        events = self.attempt(**{"ca-file": self.ca, "no-ftm-push": "1", "otp-before": "1"})
+        self.assertEqual(self.server.result, "otp", events)
+        self.assertEqual(events.count("otp"), 1)
+        self.assertLess(events.index("otp"), events.index("password"))
+        self.assertNotIn("420000", repr(events))
+
     def test_identity(self):
         events = self.attempt(**{"auth": "identity", "ca-file": self.ca})
         self.assertNotIn("password", events)

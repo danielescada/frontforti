@@ -162,6 +162,26 @@ class WindowTests(unittest.TestCase):
             self.assertNotIn(secret, repr(self.w.events) + self.settings.path.read_text())
         self.assertEqual(self.w.tray_toggle.text(), "Connect")
 
+    def test_code_before_password(self):
+        settings = {**BASE, "otp-before": "1", "no-ftm-push": "1"}
+        dialog = ProfileDialog(self.w, settings)
+        dialog.show()
+        self.assertEqual(dialog.collect()["otp-before"], "1")
+        dialog.reject()
+        self.launch(**settings)
+        self.answer("otp", "420000")
+        self.answer("password", "fixture-secret")
+        self.wait(lambda: self.s.connected)
+        self.assertEqual([key for key, _ in self.w.events].count("otp"), 1)
+        self.assertNotIn("420000", repr(self.w.events) + self.settings.path.read_text())
+
+    def test_cancel_early_code(self):
+        self.launch(**BASE, **{"otp-before": "1", "no-ftm-push": "1"})
+        self.wait(lambda: self.s.pending == "otp")
+        self.w.secret.reject()
+        self.wait(lambda: not self.s.active)
+        self.assertNotIn("password", [key for key, _ in self.w.events])
+
     def test_cookie(self):
         self.launch(host="vpn.example", auth="cookie")
         self.answer("cookie", "fixture-cookie")
